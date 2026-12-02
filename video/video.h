@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Tommy McLeroy. Part of cps2recomp.
+//
+// The board's picture: three scroll screens of tiles (8, 16 and 32 pixels) and the objects (sprites made of
+// 16-pixel tiles), with the CPS-2's object priorities; drawn a line at a time, so that what the game changes
+// part way down the screen (raster interrupts) lands on the right lines.
+//
+// The hardware facts (register layout, tile maps, priority rules, palette) follow MAME's cps1/cps2 video
+// code (BSD-3-Clause, Paul Leaman et al.); the renderer is cps2recomp's own.
+#pragma once
+
+#include "../machine/romset.h"
+#include "native.h"
+
+#include <cstdint>
+#include <vector>
+
+namespace cps2recomp {
+
+class Archive;
+
+class Video {
+public:
+    static constexpr int kWidth = 384, kHeight = 224;
+    // Of the 512 x 262 raster, the picture starts here
+    static constexpr int kFirstColumn = 64, kFirstLine = 16;
+
+    // What the renderer reads: the machine's memory and registers (big-endian words as the 68000 wrote them)
+    struct Sources {
+        const uint8_t *graphics = nullptr; // the graphics ROMs
+        size_t graphicsSize = 0;
+        const uint8_t *chunkyGraphics = nullptr; // optional pre-unpacked 1-byte-per-pixel ROM cache (2 * graphicsSize)
+        const uint8_t *unitFlags = nullptr;      // per-64B graphics block flags (bit0: even empty, bit1: odd empty, bit2: all opaque)
+        const uint8_t *videoRam = nullptr;   // 0x900000-0x92FFFF
+        const uint16_t *cpsA = nullptr;      // 32 registers
+        const uint16_t *cpsB = nullptr;      // 32 registers
+        const uint16_t *objectRegs = nullptr; // the six words at 0x400000
+        Board board;                          // (a CPS-1's: the objects are in video RAM; its CPS-B's registers)
+        const GfxTable *gfxTable = nullptr;   // precomputed Board::gfxMap O(1) lookup table
+    };
+    explicit Video(const Sources &sources)
+        : m_src(sources) {}
+    // A CPS-1's object list (256 entries of four words) is where its CPS-A says, in video RAM: the board copies
+    // it at the start of vertical blanking for the next picture, as the CPS-2 does its object memory
+    void LatchObjectsCps1();
+
+    void Reset();
+    // The palette is copied from video RAM when the game writes its address register
+    void CopyPalette();
+    // ... that upload, as the native interface has it (native.h: the board's side of --video check)
+    native_video::PaletteUpload DecodePalette() const {
+        return native_video::DecodePalette(m_src.videoRam, m_src.cpsA, m_src.cpsB, m_src.board);
+    }
+    // At the start of vertical blanking the board keeps a copy of the object list for the next picture (and,
+    // with a second set of graphics, which of its entries are drawn from that: a byte an entry, or none)
+    void LatchObjects(const uint8_t *objectRam, const uint8_t *fromExtra = nullptr);
+    // A second set of graphics (another set's, whose objects the game's sources mark: Machine::drawFromExtra)
+    void SetExtraGraphics(const uint8_t *graphics, size_t size) {
+        m_extraGraphics = graphics;
+        m_extraGraphicsSize = size;
+    }
+    // ... and which of the scroll screens' tiles are drawn from it: a byte for each four of video RAM (an entry of a
+    // scroll screen's map), or none
+    void SetScrollFromExtra(const uint8_t *fromExtra) {
+        m_scrollFromExtra = fromExtra;
+    }
+    // One line of the picture (0..kHeight-1): Width() pixels with red in the low byte, then green, then blue
+    void RenderLine(int line, uint32_t *out);
+    // Direct RGB565 output for hardware targets (e.g. Old 3DS) using the exact same pen/priority pipeline
+    void RenderLineRgb565(int line, uint16_t *out565);
+    // Whole-frame CPS-1 renderer (used when no wide/panel/probe overlays are active)
+    bool CanRenderWholeFrameCps1() const;
+    void RenderFrameCps1(uint32_t *out);
+    void RenderFrameCps1Rgb565(uint16_t *out565);
+    const uint16_t *Palette565() const { return m_palette565; }
+    const uint16_t *Palette5551() const { return m_palette5551; }
+    const uint32_t *Palette32() const { return m_palette; }
+    const uint32_t *PalGroupRev() const { return m_palGroupRev; }
+    const Sources &GetSources() const { return m_src; }
+    const uint16_t *Objects() const { return m_objects; }
+    int LastObject() const { return m_lastObject; }
+    bool (*HideObjectFn() const)(uint32_t, uint16_t) { return hideObject; }
+    void SetChunkySources(const uint8_t *chunky, const uint8_t *unitFlags) {
+        m_src.chunkyGraphics = chunky;
+        m_src.unitFlags = unitFlags;
+    }
+    void Serialize(Archive &ar);
+
+    // (for tools: which layers are drawn; bit 0 objects, bits 1-3 scroll screens 1-3)
+    unsigned layerMask = 0xF;
+    // (for tools: what each scroll screen (0-2) drew on each line of the picture, as it is drawn: the line of its map
+    // (-1: not drawn), its column at the picture's left edge (not wrapped to the map), and the first and last of the
+    // picture's columns where it is seen (-1: none): it is the front one painted there, or none is. None: not looked at.)
+    struct LayerLine {
+        int32_t row = -1, left = 0;
+        int16_t first = -1, last = -1;
+    };
+    LayerLine (*layerProbe)[kHeight] = nullptr;
+    // For a game's own sources: an object is not drawn when this says so of its tile's number and its
+    // attributes (the colour set is the low five bits). A game that can tell its players' objects from its
+    // stage's can show one without the other. Not part of a save state: who sets it keeps it set.
+    bool (*hideObject)(uint32_t tile, uint16_t attributes) = nullptr;
+    // For a game's own sources that put pictures together: the picture's pixels that an object is drawn at
+    // have their top byte set (0x80 and the object's colour set, 0-31), the others clear, so that a picture
+    // of the objects alone can be laid over another picture, and one object's pixels told from another's.
+    bool markObjects = false;
+    // ... and the pixels of these scroll screens too (layerMask's bits; 0: none): a game whose panel is a scroll
+    // screen, not objects, has it laid over the other picture with its fighters
+    unsigned markLayers = 0;
+    // ... and of those, the panel's (objects this says so of, and the marked scroll screens') have 0x40 in the top byte
+    // too: what stays over another picture's pixels marked to be in front (below)
+    bool (*panelObject)(uint32_t tile, uint16_t attributes) = nullptr;
+    // For a picture another is put together over (another game's stage under a game's fighters, fight/guest_stages.h):
+    // the pixels in front of where its own fighters would be have 0x40 in the top byte. Those of the objects whose
+    // entries the game's sources marked so (bit 12 of the entry's first word, which the board does not read), and,
+    // with frontLevel (1-7), the scroll screens' pixels that an object of that level would be behind.
+    bool markFront = false;
+    unsigned frontLevel = 0;
+    static constexpr uint8_t kPanelPixel = native_video::kPanelPixel, kFrontPixel = native_video::kFrontPixel;
+
+    // For a game's own sources that draw something the game's list has not got (a thing the game stopped
+    // drawing because the board's picture would not show it): called when the board has taken the object
+    // list, with the copy the picture is made from, to change. `list` is 1024 entries of four words;
+    // `last` is where the last entry in use starts in it (-4: none), and is to be kept right.
+    void (*objectsTaken)(uint16_t *list, int &last) = nullptr;
+
+    // A wider picture, for a game's own sources (a widescreen feature). The board draws 384 of the 512
+    // columns its raster counts; the scroll screens and the object list reach further, and `side` more
+    // columns (kMaxSide at most) are drawn on each side of the board's own. With 64, the picture is the
+    // whole raster: 16:9 where the board's is 4:3.
+    // What the game put beyond its picture's edges is not always what should be there, so each scroll
+    // screen can be drawn moved to the right by `scroll` pixels, and each object by what `object` says of
+    // it (its tile's number and its attributes, as hideObject has them, and which entry of the object
+    // list it is, 0-1023; none: not moved).
+    // A game that fills a scroll screen's map as its camera moves has only kept up what its own picture
+    // shows. `tile` is asked for every tile that is not wholly inside the board's own 384 columns: which
+    // scroll screen (0-2), the tile's column and row in the map (0-63), and the picture's column its left
+    // edge is at (for telling apart two columns of the picture that are the same column of the map). True:
+    // the tile's two words are the ones it gave; false: the map's.
+    // Not part of a save state: who sets it sets it before every frame. All zero is the board's picture.
+    // (kWideSide: a widescreen picture's, 16:9; kMaxSide: the most, for a mode that shows more of a stage than that: the
+    // court's whole stage, fight/court.h)
+    static constexpr int kWideSide = 64, kMaxSide = 192, kMaxWidth = kWidth + 2 * kMaxSide;
+    struct Wide {
+        int side = 0;
+        int scroll[3] = {0, 0, 0};
+        // (the scroll screen of 16-pixel tiles can have a place of its own on every line, from the row
+        // scroll table: so can this. If given, 1,024 numbers, one for each row of that table, added to
+        // scroll[1] on the line that shows the row; not looked at while the board's row scroll is off.)
+        const int16_t *rows = nullptr;
+        int (*object)(uint32_t tile, uint16_t attributes, int entry) = nullptr;
+        bool (*tile)(int which, int column, int row, int at, uint16_t &code, uint16_t &attributes) = nullptr;
+        // (a stage painted narrower than the wide picture in places leaves holes where nothing is drawn and
+        // the backdrop shows, in the added columns or where a scroll screen is drawn moved: with this set, a
+        // run of such pixels no wider than `side` is the line's own picture mirrored at the nearest drawn pixel)
+        bool fillHoles = false;
+        bool signedCps1X = false; // keep software sprite positions beyond the edges of the 512-column raster
+    } wide;
+    int Width() const {
+        return kWidth + 2 * wide.side;
+    }
+    // What the game's sources have set on the picture, for the picture drawn from the native records (native_render.h)
+    native_video::PictureOptions Options() const {
+        native_video::PictureOptions o;
+        o.side = wide.side;
+        for (int n = 0; n < 3; n++) {
+            o.scroll[n] = wide.scroll[n];
+        }
+        o.rows = wide.rows;
+        o.object = wide.object;
+        o.tile = wide.tile;
+        o.fillHoles = wide.fillHoles;
+        o.signedCps1X = wide.signedCps1X;
+        o.hideObject = hideObject;
+        o.objectsTaken = objectsTaken;
+        o.markObjects = markObjects;
+        o.markLayers = markLayers;
+        o.layerMask = layerMask;
+        o.panelObject = panelObject;
+        o.markFront = markFront;
+        o.frontLevel = frontLevel;
+        return o;
+    }
+    // The picture --video check's picture drawn from the records is compared with: every one now (a CPS-2's or a
+    // CPS-1's, another set's graphics or not)
+    bool ComparablePicture() const {
+        return true;
+    }
+
+private:
+    void FillHoles(uint16_t *pens, int width) const;
+    Sources m_src;
+    uint32_t m_palette[0xC00] = {};
+    uint16_t m_palette565[0xC00] = {};
+    uint16_t m_palette5551[0xC00] = {};
+    uint32_t m_palGroupRev[192] = {};
+    uint32_t m_paletteRaw[0xC00] = {};
+    uint16_t m_objects[0x1000] = {}; // the latched object list: 1024 entries of four words
+    uint8_t m_objectsFromExtra[0x400] = {}; // ... and which are drawn from the extra graphics
+    const uint8_t *m_extraGraphics = nullptr;
+    const uint8_t *m_scrollFromExtra = nullptr;
+    size_t m_extraGraphicsSize = 0;
+    uint16_t m_priorityControl = 0;
+    int m_lastObject = -4;
+    // CPS-1 per-scanline object bins built once per frame in LatchObjectsCps1: packed (objIdx << 4) | ty
+    uint16_t m_rowObjCount[kHeight] = {};
+    std::vector<uint16_t> m_rowSprites;
+    bool m_rowSpritesValid = false;
+    std::vector<uint8_t> m_frameHigh;
+    bool m_frameHasHigh = false;
+
+    // (each in two forms: the board's own picture, with its width known to the compiler and nothing asked
+    // about; and a wider or moved one. The first is as fast as it was before there was a second.)
+    template <bool kWide> void RenderLineAs(int line, uint32_t *out);
+    template <bool kWide, bool kHasPriority>
+    void DrawScroll(int which, int rasterLine, uint16_t *pens, uint8_t *priority, uint8_t mark, uint8_t *high = nullptr);
+    template <typename PixelT>
+    void RenderLineCps1Impl(int line, PixelT *out, const PixelT *pal);
+    template <typename PixelT>
+    void RenderFrameCps1Impl(PixelT *out, const PixelT *pal);
+    template <typename PixelT>
+    void DrawScrollFrameCps1(int which, PixelT *out, const PixelT *pal, uint8_t *high);
+    template <typename PixelT>
+    void DrawObjectsFrameCps1(PixelT *out, const PixelT *pal, const uint8_t *high);
+    void RenderLineCps1(int line, uint32_t *out);
+    void DrawObjectsCps1(int rasterLine, uint16_t *pens, const uint8_t *high, uint16_t *drawn = nullptr);
+    template <bool kWide> void DrawObjects(int rasterLine, uint16_t *pens, uint8_t *priority, const uint32_t *masks, uint8_t *marks = nullptr);
+};
+
+} // namespace cps2recomp

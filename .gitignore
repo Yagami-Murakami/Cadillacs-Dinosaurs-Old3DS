@@ -1,0 +1,46 @@
+# ROMs, firmware, extracted assets, keys, saves, and generated recompiled C++ (NEVER commit)
+*.zip
+*.7z
+*.bin
+*.rom
+*.key
+*.eeprom
+*.3dsx
+*.cia
+*.elf
+*.bnr
+*.smdh
+*.shbin
+*.map
+*.o
+*.a
+*.tar.gz
+*.env
+*.env.*
+*.pem
+*secret*
+*token*
+
+# Logs (allow only sanitized public benchmark logs in benchmarks/)
+*.log
+!benchmarks/*.log
+
+# Generated asset outputs from tools/make_assets.py (keep checked-in visual assets/charts in docs/images & benchmarks/)
+assets/
+*.png
+!docs/images/*.png
+!benchmarks/*.png
+*.wav
+
+# Local ROMs, generated C++, build directories, and staged SD packages
+roms/*
+!roms/README.md
+work/
+build/
+build-*/
+dist/
+SD-PRONTO*/
+generated/
+__pycache__/
+*.pyc
+.cache/

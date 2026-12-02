@@ -1,0 +1,17 @@
+[v0.8] Cadillacs & Dinosaurs Recomp - Old 3DS Final Optimization Edition
+[v0.2] APT_SetAppCpuTimeLimit granted=80%
+[v0.6] BootMem heapTotal=44789760 B heapFree=44755624 B linearFree=5216256 B vramFree=0 B
+[v0.8] kabuki_solve_ms=5180.3
+[v0.8] rom_breakdown_ms prg=1384.0 gfx=1593.1 snd_total=6284.3
+[v0.2] ROMs loaded in 9305.0 ms (set=dino dsp=24576 B)
+[audio] initialized (OpenDSP) rate=24038 Hz core1_req=1
+[v0.6] Audio init=1 diag=full
+[v0.6] PostInitMem heapFree=32789392 B linearFree=2135040 B vramFree=4596736 B
+[v0.5] Saved dino.eeprom
+Cadillacs Old 3DS exit: 0 frames=33382 total_s=566.643 wall_s=578.038 pause_s=11.395 avg_fps=58.91 wall_fps=57.75 sim_fps=83.13 sim_ms=12.03 present_ms=2.92 swz_ms=0.05 build_ms=1.90 flush_ms=0.92 upload_ms=0.01 wait_ms=0.01 vbw_ms=0.00 gpuw_ms=0.01 gpu_ms=3.70 p50_ms=14.68 p95_ms=17.96 p99_ms=22.05 steady_p50=14.67 steady_p95=17.95 steady_p99=22.01 m68k_nat=55691309 m68k_int=0 z80_nat=10287881 z80_int=0 hash=745dbf855a1fa1cf
+[v0.8] prof_ms_per_frame (sampled=522/33382): m68k=6.708 z80=3.130 qsound_core0=0.000 video=2.077 qsound_core1=6.168
+[v0.8] recomp m68k_calls=55691309 m68k_nat_cyc=5776085430 m68k_int_cyc=0 z80_calls=10287881 z80_nat_cyc=4341757297 z80_int_cyc=0
+[v0.8] pacing sim_f=33382 ren_f=33382 pres_f=33382 skip_f=0 pres_fps=58.91 vb=33916 vb_miss=1400 slow_sim=768 slow_blit=150 pace_wait_ms=1.97
+[v0.8] hist_ms <10=211 10-14=10371 14-16.77=19655 16.77-20=2525 20-33.4=503 >33.4=117
+[v0.8] pica200 backend=PICA200 dc=11 quads=905 hits=29960180 misses=109845 hit_rate=99.6% dma_B=10146 layers_ms(s1=0.009 s2=0.010 s3=0.008 obj=0.004) slices=6 fb=0
+[v0.8] audio backend=OpenDSP core=1 underruns=231 submitted=52567 discarded=0 ev_drop=0 dsp_drop=0 queued=212
