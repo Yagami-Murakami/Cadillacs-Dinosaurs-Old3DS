@@ -18,6 +18,12 @@
 
 </div>
 
+<div align="center">
+  <h3>Gameplay no Nintendo Old 3DS físico</h3>
+  <img src="docs/images/Cadillacs-Dinosaurs-Old3DS-demo.gif" width="320" alt="Gameplay real de Cadillacs and Dinosaurs no Old 3DS">
+  <p><strong>V0.8 | 58,91 FPS medidos | Zero frameskip registrado</strong></p>
+</div>
+
 ---
 
 ## Visão Geral

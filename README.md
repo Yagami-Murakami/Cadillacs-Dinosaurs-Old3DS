@@ -18,6 +18,12 @@
 
 </div>
 
+<div align="center">
+  <h3>Gameplay on physical Old Nintendo 3DS hardware</h3>
+  <img src="docs/images/Cadillacs-Dinosaurs-Old3DS-demo.gif" width="320" alt="Real gameplay of Cadillacs and Dinosaurs on Old 3DS">
+  <p><strong>V0.8 | 58.91 FPS measured | Zero frameskip recorded</strong></p>
+</div>
+
 ---
 
 ## Overview
